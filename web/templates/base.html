@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}meet-record_system{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/dark.css">
+</head>
+<body>
+
+<nav class="navbar">
+  <a class="navbar-brand" href="{{ url_for('meetings') }}">
+    📋 meet-record <span>/ 會議管理系統</span>
+  </a>
+</nav>
+
+<div class="container">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <ul class="flash-list">
+        {% for category, message in messages %}
+          <li class="flash {{ category }}">{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<script>
+function toggleCreateForm() {
+  const card = document.getElementById('create-form-card');
+  card.classList.toggle('open');
+}
+function confirmDelete(form, msg) {
+  if (confirm(msg || '確定要刪除嗎？')) form.submit();
+}
+document.addEventListener('DOMContentLoaded', function () {
+  flatpickr('.fp-datetime', {
+    enableTime: true,
+    dateFormat: 'Y-m-d H:i',
+    time_24hr: true,
+    allowInput: true,
+  });
+  flatpickr('.fp-date', {
+    dateFormat: 'Y-m-d',
+    allowInput: true,
+  });
+});
+</script>
+</body>
+</html>

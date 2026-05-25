@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}會議列表 — meet-record_system{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-title"><span class="icon">📋</span> 會議列表</div>
+  <button class="btn btn-primary" onclick="toggleCreateForm()">＋ 新增會議</button>
+</div>
+
+{# ── 新增會議表單 ──────────────────────────────── #}
+<div class="card create-form-card" id="create-form-card">
+  <div class="card-header">
+    <div class="card-title">➕ 新增會議</div>
+    <button class="btn btn-ghost btn-sm" onclick="toggleCreateForm()">✕ 關閉</button>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('meeting_create') }}">
+      <div class="form-grid">
+        <div class="form-group form-full">
+          <label>會議標題 *</label>
+          <input class="form-control" name="title" placeholder="例：Q2 規劃會議" required maxlength="200">
+        </div>
+        <div class="form-group">
+          <label>時間 *</label>
+          <input class="form-control fp-datetime" name="scheduled_at" placeholder="選擇日期與時間" required>
+        </div>
+        <div class="form-group">
+          <label>地點</label>
+          <input class="form-control" name="location" placeholder="例：台北 3F 會議室">
+        </div>
+        <div class="form-group">
+          <label>時長（分鐘）</label>
+          <input class="form-control" type="number" name="duration_minutes" min="1" placeholder="例：60">
+        </div>
+        <div class="form-group form-full">
+          <label>說明</label>
+          <textarea class="form-control" name="description" placeholder="會議目的、背景說明..."></textarea>
+        </div>
+      </div>
+      <div style="margin-top:16px; display:flex; gap:8px;">
+        <button class="btn btn-primary" type="submit">建立會議</button>
+        <button class="btn btn-ghost" type="button" onclick="toggleCreateForm()">取消</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── 狀態篩選 ──────────────────────────────────── #}
+<div class="filter-tabs">
+  <a class="filter-tab {% if current_status == 'all' %}active{% endif %}"
+     href="{{ url_for('meetings') }}">全部 ({{ meetings|length }})</a>
+  {% for status_val, label in STATUS_LABEL.items() %}
+  <a class="filter-tab {% if current_status == status_val %}active{% endif %}"
+     href="{{ url_for('meetings', status=status_val) }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+{# ── 會議卡片 ──────────────────────────────────── #}
+{% if meetings %}
+<div class="meetings-grid">
+  {% for m in meetings %}
+  <div class="meeting-card">
+    <div class="meeting-card-header">
+      <a class="meeting-card-title" href="{{ url_for('meeting_detail', meeting_id=m.id) }}">
+        {{ m.title }}
+      </a>
+      <span class="badge {{ STATUS_CLASS[m.status.value] }}">
+        {{ STATUS_LABEL[m.status.value] }}
+      </span>
+    </div>
+
+    <div class="meeting-card-meta">
+      <span>🕐 {{ m.scheduled_at | dt }}</span>
+      {% if m.location %}<span>📍 {{ m.location }}</span>{% endif %}
+      {% if m.duration_minutes %}<span>⏱ {{ m.duration_minutes }} 分鐘</span>{% endif %}
+    </div>
+
+    <div class="meeting-card-actions">
+      <a class="btn btn-ghost btn-sm"
+         href="{{ url_for('meeting_detail', meeting_id=m.id) }}">詳情</a>
+
+      {% if m.status.value == 'scheduled' %}
+        <form method="POST" action="{{ url_for('meeting_start', meeting_id=m.id) }}" style="display:inline">
+          <button class="btn btn-teal btn-sm" type="submit">▶ 開始</button>
+        </form>
+      {% elif m.status.value == 'in_progress' %}
+        <form method="POST" action="{{ url_for('meeting_end', meeting_id=m.id) }}" style="display:inline">
+          <button class="btn btn-success btn-sm" type="submit">■ 結束</button>
+        </form>
+      {% endif %}
+
+      {% if m.status.value in ['scheduled', 'in_progress'] %}
+        <form method="POST" action="{{ url_for('meeting_cancel', meeting_id=m.id) }}" style="display:inline">
+          <button class="btn btn-ghost-red btn-sm" type="submit"
+            onclick="return confirm('確定取消會議「{{ m.title }}」？')">取消</button>
+        </form>
+      {% endif %}
+
+      <a class="btn btn-ghost btn-sm"
+         href="{{ url_for('meeting_export', meeting_id=m.id) }}" target="_blank">⬇ PDF</a>
+
+      <form method="POST" action="{{ url_for('meeting_delete', meeting_id=m.id) }}" style="display:inline">
+        <button class="btn btn-ghost-red btn-sm" type="submit"
+          onclick="return confirm('確定刪除會議「{{ m.title }}」？此操作不可復原。')">🗑</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">
+  <div class="empty-icon">📭</div>
+  <p>目前沒有符合條件的會議<br>點擊右上角「＋ 新增會議」開始</p>
+</div>
+{% endif %}
+{% endblock %}

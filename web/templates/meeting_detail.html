@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+{% block title %}{{ meeting.title }} — meet-record_system{% endblock %}
+
+{% block content %}
+{# ── Header ──────────────────────────────────────── #}
+<div class="page-header">
+  <div>
+    <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">
+      <a href="{{ url_for('meetings') }}">← 會議列表</a>
+    </div>
+    <div class="page-title">
+      <span class="icon">📋</span>
+      {{ meeting.title }}
+      <span class="badge {{ STATUS_CLASS[meeting.status.value] }}">
+        {{ STATUS_LABEL[meeting.status.value] }}
+      </span>
+    </div>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    {% if meeting.status.value == 'scheduled' %}
+      <form method="POST" action="{{ url_for('meeting_start', meeting_id=meeting.id) }}">
+        <button class="btn btn-teal">▶ 開始會議</button>
+      </form>
+    {% elif meeting.status.value == 'in_progress' %}
+      <form method="POST" action="{{ url_for('meeting_end', meeting_id=meeting.id) }}">
+        <button class="btn btn-success">■ 結束會議</button>
+      </form>
+    {% endif %}
+    {% if meeting.status.value in ['scheduled', 'in_progress'] %}
+      <form method="POST" action="{{ url_for('meeting_cancel', meeting_id=meeting.id) }}">
+        <button class="btn btn-ghost-red"
+          onclick="return confirm('確定取消此會議？')">✕ 取消會議</button>
+      </form>
+    {% endif %}
+    <a class="btn btn-ghost"
+       href="{{ url_for('meeting_export', meeting_id=meeting.id) }}" target="_blank">⬇ 匯出 PDF</a>
+    <form method="POST" action="{{ url_for('meeting_delete', meeting_id=meeting.id) }}">
+      <button class="btn btn-ghost-red"
+        onclick="return confirm('確定刪除會議「{{ meeting.title }}」？此操作不可復原。')">🗑 刪除</button>
+    </form>
+  </div>
+</div>
+
+{# ── Tab 導航 ─────────────────────────────────────── #}
+{% set tabs = [
+  ('overview',     '📄 概覽'),
+  ('participants', '👥 參與者 (' ~ participants|length ~ ')'),
+  ('agenda',       '📌 議程 (' ~ agenda|length ~ ')'),
+  ('notes',        '📝 記錄 (' ~ notes|length ~ ')'),
+  ('actions',      '✅ 待辦 (' ~ actions|length ~ ')'),
+  ('transcript',   '🎙 逐字稿'),
+] %}
+<div class="detail-tabs">
+  {% for t_id, t_label in tabs %}
+    <a class="detail-tab {% if tab == t_id %}active{% endif %}"
+       href="{{ url_for('meeting_detail', meeting_id=meeting.id, tab=t_id) }}">
+      {{ t_label }}
+    </a>
+  {% endfor %}
+</div>
+
+{# ══════════════════════════════════════════════════ #}
+{# TAB: 概覽                                          #}
+{# ══════════════════════════════════════════════════ #}
+{% if tab == 'overview' %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div class="card-title">📄 基本資訊</div>
+  </div>
+  <div class="card-body">
+    <div class="info-grid">
+      <div class="info-item">
+        <label>時間</label>
+        <div class="value">{{ meeting.scheduled_at | dt }}</div>
+      </div>
+      <div class="info-item">
+        <label>地點</label>
+        <div class="value">{{ meeting.location or '—' }}</div>
+      </div>
+      <div class="info-item">
+        <label>時長</label>
+        <div class="value">{{ meeting.duration_minutes ~ ' 分鐘' if meeting.duration_minutes else '—' }}</div>
+      </div>
+      <div class="info-item">
+        <label>狀態</label>
+        <div class="value">
+          <span class="badge {{ STATUS_CLASS[meeting.status.value] }}">
+            {{ STATUS_LABEL[meeting.status.value] }}
+          </span>
+        </div>
+      </div>
+      {% if meeting.description %}
+      <div class="info-item form-full" style="grid-column: 1/-1;">
+        <label>說明</label>
+        <div class="value" style="white-space:pre-wrap;">{{ meeting.description }}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    {# 編輯表單 #}
+    <details style="margin-top:16px;">
+      <summary style="cursor:pointer; color:var(--cyan); font-size:13px; font-weight:600;">✏️ 編輯資訊</summary>
+      <form method="POST" action="{{ url_for('meeting_edit', meeting_id=meeting.id) }}"
+            style="margin-top:14px;">
+        <div class="form-grid">
+          <div class="form-group form-full">
+            <label>標題</label>
+            <input class="form-control" name="title" value="{{ meeting.title }}" maxlength="200">
+          </div>
+          <div class="form-group">
+            <label>時間</label>
+            <input class="form-control fp-datetime" name="scheduled_at"
+              value="{{ meeting.scheduled_at.strftime('%Y-%m-%d %H:%M') }}"
+              placeholder="選擇日期與時間">
+          </div>
+          <div class="form-group">
+            <label>地點</label>
+            <input class="form-control" name="location" value="{{ meeting.location or '' }}">
+          </div>
+          <div class="form-group">
+            <label>時長（分鐘）</label>
+            <input class="form-control" type="number" name="duration_minutes" min="1"
+              value="{{ meeting.duration_minutes or '' }}">
+          </div>
+          <div class="form-group form-full">
+            <label>說明</label>
+            <textarea class="form-control" name="description">{{ meeting.description or '' }}</textarea>
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <button class="btn btn-primary btn-sm" type="submit">儲存</button>
+        </div>
+      </form>
+    </details>
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════ #}
+{# TAB: 參與者                                        #}
+{# ══════════════════════════════════════════════════ #}
+{% elif tab == 'participants' %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div class="card-title">👥 新增參與者</div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('participant_add', meeting_id=meeting.id) }}">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>姓名 *</label>
+          <input class="form-control" name="name" placeholder="張三" required maxlength="100">
+        </div>
+        <div class="form-group">
+          <label>Email</label>
+          <input class="form-control" type="email" name="email" placeholder="name@example.com">
+        </div>
+        <div class="form-group">
+          <label>角色</label>
+          <select class="form-control" name="role">
+            <option value="attendee">出席者</option>
+            <option value="host">主持人</option>
+            <option value="optional">選填出席</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <button class="btn btn-primary btn-sm" type="submit">新增</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">參與者名單（{{ participants|length }}）</div>
+  </div>
+  {% if participants %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>姓名</th><th>Email</th><th>角色</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for p in participants %}
+        <tr>
+          <td style="font-weight:600;">{{ p.name }}</td>
+          <td style="color:var(--muted);">{{ p.email or '—' }}</td>
+          <td>
+            {% set role_class = {'host': 'badge-cyan', 'attendee': 'badge-yellow', 'optional': 'badge-gray'} %}
+            <span class="badge {{ role_class.get(p.role.value, 'badge-gray') }}">
+              {{ ROLE_LABEL[p.role.value] }}
+            </span>
+          </td>
+          <td>
+            <form method="POST" action="{{ url_for('participant_delete', participant_id=p.id) }}">
+              <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+              <button class="btn btn-ghost-red btn-sm" type="submit"
+                onclick="return confirm('移除 {{ p.name }}？')">移除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="empty-icon">👤</div><p>尚無參與者</p></div>
+  {% endif %}
+</div>
+
+{# ══════════════════════════════════════════════════ #}
+{# TAB: 議程                                          #}
+{# ══════════════════════════════════════════════════ #}
+{% elif tab == 'agenda' %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div class="card-title">📌 新增議程</div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('agenda_add', meeting_id=meeting.id) }}">
+      <div class="form-grid">
+        <div class="form-group form-full">
+          <label>議程標題 *</label>
+          <input class="form-control" name="title" placeholder="例：Q2 目標回顧" required maxlength="200">
+        </div>
+        <div class="form-group">
+          <label>負責人</label>
+          <input class="form-control" name="owner" placeholder="張三">
+        </div>
+        <div class="form-group">
+          <label>時長（分鐘）</label>
+          <input class="form-control" type="number" name="duration_minutes" min="1" placeholder="20">
+        </div>
+        <div class="form-group form-full">
+          <label>說明</label>
+          <textarea class="form-control" name="description" placeholder="議程說明..."></textarea>
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <button class="btn btn-primary btn-sm" type="submit">新增</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">議程列表（{{ agenda|length }}）</div>
+  </div>
+  {% if agenda %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>議程</th><th>負責人</th><th>時長</th><th>狀態</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for item in agenda %}
+        <tr style="{{ 'opacity:.55;' if item.is_done else '' }}">
+          <td style="color:var(--muted); font-size:12px;">{{ item.order }}</td>
+          <td>
+            <div style="font-weight:600; {{ 'text-decoration:line-through;' if item.is_done else '' }}">
+              {{ item.title }}
+            </div>
+            {% if item.description %}
+            <div style="font-size:12px; color:var(--muted); margin-top:2px;">{{ item.description }}</div>
+            {% endif %}
+          </td>
+          <td>{{ item.owner or '—' }}</td>
+          <td>{{ (item.duration_minutes ~ ' 分') if item.duration_minutes else '—' }}</td>
+          <td>
+            {% if item.is_done %}
+              <span class="badge badge-green">✓ 完成</span>
+            {% else %}
+              <span class="badge badge-yellow">待進行</span>
+            {% endif %}
+          </td>
+          <td style="display:flex; gap:6px; align-items:center;">
+            {% if not item.is_done %}
+            <form method="POST" action="{{ url_for('agenda_done', item_id=item.id) }}">
+              <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+              <button class="btn btn-success btn-sm" type="submit">完成</button>
+            </form>
+            {% endif %}
+            <form method="POST" action="{{ url_for('agenda_delete', item_id=item.id) }}">
+              <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+              <button class="btn btn-ghost-red btn-sm" type="submit"
+                onclick="return confirm('刪除議程「{{ item.title }}」？')">刪除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="empty-icon">📌</div><p>尚無議程項目</p></div>
+  {% endif %}
+</div>
+
+{# ══════════════════════════════════════════════════ #}
+{# TAB: 會議記錄                                      #}
+{# ══════════════════════════════════════════════════ #}
+{% elif tab == 'notes' %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div class="card-title">📝 新增記錄</div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('note_add', meeting_id=meeting.id) }}">
+      <div class="form-group">
+        <label>記錄內容 *</label>
+        <textarea class="form-control" name="content" rows="4"
+          placeholder="例：決議採用方案 A..." required></textarea>
+      </div>
+      <div style="margin-top:12px;">
+        <button class="btn btn-primary btn-sm" type="submit">新增記錄</button>
+      </div>
+    </form>
+    <p style="font-size:11px; color:var(--muted); margin-top:10px;">⚠ 記錄為 append-only，新增後無法編輯</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">記錄列表（{{ notes|length }}）</div>
+  </div>
+  <div class="card-body">
+    {% if notes %}
+    <div class="note-list">
+      {% for note in notes %}
+      <div class="note-item">
+        <div class="note-item-meta">{{ note.created_at | dt }}</div>
+        <div class="note-item-content">{{ note.content }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty"><div class="empty-icon">📝</div><p>尚無會議記錄</p></div>
+    {% endif %}
+  </div>
+</div>
+
+{# ══════════════════════════════════════════════════ #}
+{# TAB: 待辦事項                                      #}
+{# ══════════════════════════════════════════════════ #}
+{% elif tab == 'actions' %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div class="card-title">✅ 新增待辦事項</div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('action_add', meeting_id=meeting.id) }}">
+      <div class="form-grid">
+        <div class="form-group form-full">
+          <label>待辦描述 *</label>
+          <input class="form-control" name="description" placeholder="例：整理需求文件" required>
+        </div>
+        <div class="form-group">
+          <label>負責人</label>
+          <input class="form-control" name="owner" placeholder="李四">
+        </div>
+        <div class="form-group">
+          <label>截止日期</label>
+          <input class="form-control fp-date" name="due_date" placeholder="選擇日期">
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <button class="btn btn-primary btn-sm" type="submit">新增</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">待辦事項（{{ actions|length }}）</div>
+  </div>
+  {% if actions %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>描述</th><th>負責人</th><th>截止日</th><th>狀態</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for a in actions %}
+        {% set is_done = a.status.value == 'done' %}
+        <tr style="{{ 'opacity:.55;' if is_done else '' }}">
+          <td style="{{ 'text-decoration:line-through;' if is_done else '' }}; font-weight:600;">
+            {{ a.description }}
+          </td>
+          <td>{{ a.owner or '—' }}</td>
+          <td>{{ a.due_date | date_only }}</td>
+          <td>
+            {% set ac_class = {'open': 'badge-yellow', 'in_progress': 'badge-cyan', 'done': 'badge-green'} %}
+            <span class="badge {{ ac_class.get(a.status.value, 'badge-gray') }}">
+              {{ ACTION_STATUS_LABEL[a.status.value] }}
+            </span>
+          </td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            {% if not is_done %}
+            <form method="POST" action="{{ url_for('action_update', action_id=a.id) }}">
+              <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+              {% if a.status.value == 'open' %}
+                <input type="hidden" name="status" value="in_progress">
+                <button class="btn btn-ghost btn-sm" type="submit">進行中</button>
+              {% else %}
+                <input type="hidden" name="status" value="done">
+                <button class="btn btn-success btn-sm" type="submit">完成</button>
+              {% endif %}
+            </form>
+            {% endif %}
+            <form method="POST" action="{{ url_for('action_delete', action_id=a.id) }}">
+              <input type="hidden" name="meeting_id" value="{{ meeting.id }}">
+              <button class="btn btn-ghost-red btn-sm" type="submit"
+                onclick="return confirm('刪除此待辦事項？')">刪除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty"><div class="empty-icon">✅</div><p>尚無待辦事項</p></div>
+  {% endif %}
+</div>
+
+{# ══════════════════════════════════════════════════ #}
+{# TAB: 逐字稿                                        #}
+{# ══════════════════════════════════════════════════ #}
+{% elif tab == 'transcript' %}
+<div class="card" style="margin-bottom:20px;">
+  <div class="card-header">
+    <div class="card-title">🎙 匯入逐字稿</div>
+  </div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('transcript_import', meeting_id=meeting.id) }}"
+          enctype="multipart/form-data">
+      <div class="form-group" style="margin-bottom:12px;">
+        <label>選擇 .txt 檔案</label>
+        <input class="form-control" type="file" name="file" accept=".txt" required>
+      </div>
+      <button class="btn btn-primary btn-sm" type="submit">匯入</button>
+    </form>
+    <div style="margin-top:14px; font-size:12px; color:var(--muted); line-height:1.8;">
+      支援格式：<code style="color:var(--cyan);">[HH:MM:SS] 姓名: 內容</code>、
+      <code style="color:var(--cyan);">姓名 (HH:MM:SS): 內容</code>、
+      <code style="color:var(--cyan);">姓名: 內容</code><br>
+      ⚠ 重複匯入會覆蓋舊逐字稿
+    </div>
+  </div>
+</div>
+
+{% if transcript %}
+
+{# ── AI 摘要 ─── #}
+{% if summary %}
+<div class="card" style="margin-bottom:20px; border-color:var(--cyan);">
+  <div class="card-header" style="background:rgba(0,180,216,.08);">
+    <div class="card-title" style="color:var(--cyan);">✨ AI 會議紀錄</div>
+    <form method="POST" action="{{ url_for('transcript_summarize', meeting_id=meeting.id) }}">
+      <button class="btn btn-ghost btn-sm" type="submit">重新生成</button>
+    </form>
+  </div>
+  <div class="card-body">
+    <div style="white-space:pre-wrap; font-size:13px; line-height:1.8;">{{ summary }}</div>
+  </div>
+</div>
+{% else %}
+<div style="margin-bottom:16px; display:flex; justify-content:flex-end;">
+  <form method="POST" action="{{ url_for('transcript_summarize', meeting_id=meeting.id) }}">
+    <button class="btn btn-primary btn-sm" type="submit">✨ AI 生成會議紀錄</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      逐字稿（{{ transcript.segments|length }} 段）
+      <span style="font-size:12px; color:var(--muted); font-weight:400;">
+        — {{ transcript.source_filename or '未知來源' }}
+        · 匯入於 {{ transcript.imported_at | dt }}
+      </span>
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="segment-list">
+      {% for seg in transcript.segments %}
+      <div class="segment">
+        <div class="segment-speaker">{{ seg.speaker }}</div>
+        <div class="segment-body">
+          {% if seg.timestamp %}
+          <div class="segment-time">🕐 {{ seg.timestamp }}</div>
+          {% endif %}
+          <div class="segment-text">{{ seg.content }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="empty"><div class="empty-icon">🎙</div><p>尚未匯入逐字稿</p></div>
+{% endif %}
+{% endif %}
+
+{% endblock %}
