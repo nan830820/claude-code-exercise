@@ -1,0 +1,55 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# PDF output
+output/
+
+# Font assets (download separately per CLAUDE.md)
+assets/fonts/*.ttf
+assets/fonts/*.otf
+assets/fonts/*.ttc
+
+# Environment variables / secrets
+.env
+.env.*
+!.env.example
+
+# Node.js
+node_modules/
+bun.lockb
+package-lock.json
+
+# 測試覆蓋率報告
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Generated output (可重新生成)
+meet-record_system_arch.png
+meet-record_system_intro.pptx
+
+# Claude local settings
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
